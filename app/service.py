@@ -1,5 +1,5 @@
 import csv
-from datetime import datetime
+from datetime import datetime, time, timedelta
 
 from app.models import Astro, Weather, WindDirection
 from app.repository import WeatherRepository
@@ -39,9 +39,40 @@ def parse_row(r):
         return None
 
 
+def to_time(value):
+    """MySQL (pymysql) віддає TIME як timedelta, Postgres — як time. Зводимо до time."""
+    if isinstance(value, timedelta):
+        seconds = int(value.total_seconds())
+        return time(seconds // 3600, seconds % 3600 // 60, seconds % 60)
+    return value
+
+
+def moon_is_up(t, moonrise, moonset):
+    if moonrise is None or moonset is None:
+        return False
+    if moonrise < moonset:                 # зійшов і зайшов в один день
+        return moonrise <= t < moonset
+    return t >= moonrise or t < moonset    # заходить уже після півночі
+
+
+def should_go_outside(moment, sunrise, sunset, moonrise, moonset, moon_illumination):
+    """Чи варто виходити на вулицю (формула для варіанта 4).
+
+    Так, якщо в момент вимірювання світить сонце (між сходом і заходом).
+    Вночі — тільки якщо місяць над горизонтом і освітлений хоча б на 50 %, тобто надворі не темно.
+    """
+    t = moment.time()
+    sunrise, sunset, moonrise, moonset = map(to_time, (sunrise, sunset, moonrise, moonset))
+    if sunrise <= t < sunset:
+        return True
+    return moon_illumination >= 50 and moon_is_up(t, moonrise, moonset)
+
+
 def make_weather(row):
-    """Словник -> об'єкт Weather з прив'язаним Astro."""
+    """Словник -> об'єкт Weather з прив'язаним Astro (і порахованою колонкою go_outside)."""
     astro = Astro(**{k: row.pop(k) for k in ASTRO_COLUMNS})
+    astro.go_outside = should_go_outside(row["last_updated"], astro.sunrise, astro.sunset,
+                                         astro.moonrise, astro.moonset, astro.moon_illumination)
     return Weather(**row, astro=astro)
 
 

@@ -1,7 +1,7 @@
 import enum
 from datetime import datetime, time
 
-from sqlalchemy import DateTime, Enum, Float, ForeignKey, Integer, String, Time
+from sqlalchemy import Boolean, DateTime, Enum, Float, ForeignKey, Integer, String, Time
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -57,5 +57,6 @@ class Astro(Base):
     moonset: Mapped[time | None] = mapped_column(Time, nullable=True)
     moon_phase: Mapped[str] = mapped_column(String(20))
     moon_illumination: Mapped[int] = mapped_column(Integer)              # 0-100 %
+    go_outside: Mapped[bool] = mapped_column(Boolean)                    # "Чи варто виходити на вулицю"
 
     weather: Mapped[Weather] = relationship(back_populates="astro")
