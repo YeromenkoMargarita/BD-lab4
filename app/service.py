@@ -1,10 +1,14 @@
 import csv
 from datetime import datetime, time, timedelta
 
-from sqlalchemy import insert, select, text
+from sqlalchemy import func, insert, select, text
 
-from app.models import Astro, Base, Weather, WindDirection
+from app.models import Astro, Weather, WindDirection
 from app.repository import WeatherRepository
+
+
+class NotEmptyError(Exception):
+    """База вже містить дані, тому повторне завантаження чи перенесення їх зіпсує."""
 
 
 def parse_time(text):
@@ -78,9 +82,17 @@ def make_weather(row):
     return Weather(**row, astro=astro)
 
 
-def load_csv(session, path, limit=None, batch_size=5000):
-    """Читає CSV і записує рядки в базу пачками."""
+def load_csv(session, path, limit=None, batch_size=5000, append=False):
+    """Читає CSV і записує рядки в базу пачками.
+
+    Якщо в базі вже є дані, нічого не завантажує (інакше ті самі рядки з'явилися б двічі).
+    append=True дозволяє все одно дописати рядки, наприклад з нового файлу.
+    """
     repo = WeatherRepository(session)
+    already = repo.count()
+    if already > 0 and not append:
+        raise NotEmptyError(f"Рядків у базі вже: {already}, повторне завантаження їх продублює. "
+                            "Щоб усе одно дописати рядки з файлу, додайте --append.")
     batch, loaded, skipped = [], 0, 0
     with open(path, encoding="utf-8") as f:
         for i, r in enumerate(csv.DictReader(f)):
@@ -115,9 +127,14 @@ def transfer(source_engine, target_engine, chunk=5000):
 
     Структуру в цільовій базі заздалегідь створюють ті самі міграції: alembic upgrade head.
     id копіюються як є, тому зв'язки astro.weather_id не ламаються.
+    Копіюємо тільки в порожню базу: якщо там уже є рядки, їхні id збіглися б з тими, що переносимо.
     """
     copied = {}
     with source_engine.connect() as src, target_engine.begin() as dst:
+        already = dst.scalar(select(func.count()).select_from(Weather.__table__))
+        if already > 0:
+            raise NotEmptyError(f"Цільова база не порожня (рядків у weather: {already}). "
+                                "Переносити можна тільки в порожню базу після alembic upgrade head.")
         for table in (Weather.__table__, Astro.__table__):  # спочатку weather, бо astro посилається на неї
             result = src.execution_options(stream_results=True).execute(select(table).order_by(table.c.id))
             copied[table.name] = 0
