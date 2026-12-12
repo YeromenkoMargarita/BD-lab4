@@ -1,8 +1,8 @@
 import enum
 from datetime import datetime, time
 
-from sqlalchemy import DateTime, Enum, Float, Integer, String, Time
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy import DateTime, Enum, Float, ForeignKey, Integer, String, Time
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
 class Base(DeclarativeBase):
@@ -42,10 +42,20 @@ class Weather(Base):
     wind_degree: Mapped[int] = mapped_column(Integer)                    # ціле число
     wind_direction: Mapped[WindDirection] = mapped_column(Enum(WindDirection, name="wind_direction"))  # enum
 
-    # категорія варіанта 4: схід і захід небесних тіл
+    astro: Mapped["Astro"] = relationship(back_populates="weather", uselist=False, cascade="all, delete-orphan")
+
+
+class Astro(Base):
+    """Категорія варіанта 4 (схід і захід небесних тіл), винесена в окрему таблицю. Одне вимірювання = один рядок."""
+    __tablename__ = "astro"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    weather_id: Mapped[int] = mapped_column(ForeignKey("weather.id", ondelete="CASCADE"), unique=True)
     sunrise: Mapped[time] = mapped_column(Time)                          # час
     sunset: Mapped[time] = mapped_column(Time)
     moonrise: Mapped[time | None] = mapped_column(Time, nullable=True)   # буває "No moonrise"
     moonset: Mapped[time | None] = mapped_column(Time, nullable=True)
     moon_phase: Mapped[str] = mapped_column(String(20))
     moon_illumination: Mapped[int] = mapped_column(Integer)              # 0-100 %
+
+    weather: Mapped[Weather] = relationship(back_populates="astro")

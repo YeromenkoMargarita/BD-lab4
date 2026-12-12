@@ -1,7 +1,7 @@
 import csv
 from datetime import datetime
 
-from app.models import WindDirection
+from app.models import Astro, Weather, WindDirection
 from app.repository import WeatherRepository
 
 
@@ -13,8 +13,11 @@ def parse_time(text):
         return None
 
 
+ASTRO_COLUMNS = ("sunrise", "sunset", "moonrise", "moonset", "moon_phase", "moon_illumination")
+
+
 def parse_row(r):
-    """Рядок CSV -> словник з колонками моделі (або None, якщо рядок зіпсований)."""
+    """Рядок CSV -> словник з колонками моделей (або None, якщо рядок зіпсований)."""
     try:
         return {
             "country": r["country"],
@@ -36,6 +39,12 @@ def parse_row(r):
         return None
 
 
+def make_weather(row):
+    """Словник -> об'єкт Weather з прив'язаним Astro."""
+    astro = Astro(**{k: row.pop(k) for k in ASTRO_COLUMNS})
+    return Weather(**row, astro=astro)
+
+
 def load_csv(session, path, limit=None, batch_size=5000):
     """Читає CSV і записує рядки в базу пачками."""
     repo = WeatherRepository(session)
@@ -48,12 +57,16 @@ def load_csv(session, path, limit=None, batch_size=5000):
             if row is None:
                 skipped += 1
                 continue
-            batch.append(row)
+            batch.append(make_weather(row))
             if len(batch) == batch_size:
-                repo.add_many(batch)
-                loaded += len(batch)
+                loaded += save_batch(session, repo, batch)
                 batch = []
-    repo.add_many(batch)
-    loaded += len(batch)
-    session.commit()
+    loaded += save_batch(session, repo, batch)
     return loaded, skipped
+
+
+def save_batch(session, repo, batch):
+    repo.add_many(batch)
+    session.commit()
+    session.expunge_all()  # щоб не тримати в пам'яті вже записані об'єкти
+    return len(batch)

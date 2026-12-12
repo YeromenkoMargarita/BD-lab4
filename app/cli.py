@@ -21,7 +21,8 @@ def main():
             loaded, skipped = load_csv(session, args.csv, args.limit)
             print(f"Завантажено рядків: {loaded}, пропущено: {skipped}")
         elif args.command == "count":
-            print("Рядків у weather:", WeatherRepository(session).count())
+            repo = WeatherRepository(session)
+            print("Рядків у weather:", repo.count(), "| у astro:", repo.count_astro())
 
 
 if __name__ == "__main__":
