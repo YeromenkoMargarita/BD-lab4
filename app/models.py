@@ -36,9 +36,9 @@ class Weather(Base):
     country: Mapped[str] = mapped_column(String(100))                    # текст
     location_name: Mapped[str] = mapped_column(String(100))
     last_updated: Mapped[datetime] = mapped_column(DateTime)             # дата (і час) вимірювання
-    temperature_celsius: Mapped[float] = mapped_column(Float)
+    temperature_celsius: Mapped[float] = mapped_column(Float(53))
     condition_text: Mapped[str] = mapped_column(String(100))
-    wind_kph: Mapped[float] = mapped_column(Float)                       # дробове число
+    wind_kph: Mapped[float] = mapped_column(Float(53))                   # дробове число (double)
     wind_degree: Mapped[int] = mapped_column(Integer)                    # ціле число
     wind_direction: Mapped[WindDirection] = mapped_column(Enum(WindDirection, name="wind_direction"))  # enum
 

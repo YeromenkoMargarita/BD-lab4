@@ -1,7 +1,9 @@
 import csv
 from datetime import datetime, time, timedelta
 
-from app.models import Astro, Weather, WindDirection
+from sqlalchemy import insert, select, text
+
+from app.models import Astro, Base, Weather, WindDirection
 from app.repository import WeatherRepository
 
 
@@ -101,3 +103,30 @@ def save_batch(session, repo, batch):
     session.commit()
     session.expunge_all()  # щоб не тримати в пам'яті вже записані об'єкти
     return len(batch)
+
+
+def search(session, country, day, city=None):
+    """Пошук для користувача: країна + дата (+ місто)."""
+    return WeatherRepository(session).find(country, day, city)
+
+
+def transfer(source_engine, target_engine, chunk=5000):
+    """Копіює всі дані з однієї бази в іншу (наприклад, з Postgres у MySQL).
+
+    Структуру в цільовій базі заздалегідь створюють ті самі міграції: alembic upgrade head.
+    id копіюються як є, тому зв'язки astro.weather_id не ламаються.
+    """
+    copied = {}
+    with source_engine.connect() as src, target_engine.begin() as dst:
+        for table in (Weather.__table__, Astro.__table__):  # спочатку weather, бо astro посилається на неї
+            result = src.execution_options(stream_results=True).execute(select(table).order_by(table.c.id))
+            copied[table.name] = 0
+            while rows := result.fetchmany(chunk):
+                dst.execute(insert(table), [dict(r._mapping) for r in rows])
+                copied[table.name] += len(rows)
+        if target_engine.dialect.name == "postgresql":
+            # у Postgres лічильник id не рухається сам, коли id вставляють явно
+            for table in ("weather", "astro"):
+                dst.execute(text(f"SELECT setval(pg_get_serial_sequence('{table}', 'id'), "
+                                 f"COALESCE((SELECT MAX(id) FROM {table}), 1))"))
+    return copied
